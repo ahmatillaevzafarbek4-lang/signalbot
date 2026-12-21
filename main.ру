@@ -1,32 +1,100 @@
-import os
-import threading
+import os, threading, requests
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("BOT_TOKEN")
+PAIRS = {
+    "EUR/USD": "EURUSD=X",
+    "GBP/USD": "GBPUSD=X",
+    "USD/JPY": "USDJPY=X",
+    "AUD/USD": "AUDUSD=X",
+    "USD/CAD": "USDCAD=X",
+}
+
+def get_closes(symbol):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1m"
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10).json()
+    closes = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+    return [c for c in closes if c is not None]
+
+def rsi(closes, period=14):
+    gains, losses = [], []
+    for i in range(1, len(closes)):
+        d = closes[i] - closes[i-1]
+        gains.append(max(d, 0)); losses.append(max(-d, 0))
+    avg_g = sum(gains[-period:]) / period
+    avg_l = sum(losses[-period:]) / period
+    if avg_l == 0: return 100
+    rs = avg_g / avg_l
+    return 100 - (100 / (1 + rs))
+
+def get_signal(name, symbol):
+    try:
+        closes = get_closes(symbol)
+        price = closes[-1]
+        r = rsi(closes)
+        ema20 = sum(closes[-20:]) / 20
+        if r < 20 and price > ema20:
+            sig, exp = "UP 🟢", "5 сек"
+        elif r < 25 and price > ema20:
+            sig, exp = "UP 🟢", "10 сек"
+        elif r < 30 and price > ema20:
+            sig, exp = "UP 🟢", "30 сек"
+        elif r < 35 and price > ema20:
+            sig, exp = "UP 🟢", "1 мин"
+        elif r < 40 and price > ema20:
+            sig, exp = "UP 🟢", "2 мин"
+        elif r < 45 and price > ema20:
+            sig, exp = "UP 🟢", "3 мин"
+        elif r > 80 and price < ema20:
+            sig, exp = "DOWN 🔴", "5 сек"
+        elif r > 75 and price < ema20:
+            sig, exp = "DOWN 🔴", "10 сек"
+        elif r > 70 and price < ema20:
+            sig, exp = "DOWN 🔴", "30 сек"
+        elif r > 65 and price < ema20:
+            sig, exp = "DOWN 🔴", "1 мин"
+        elif r > 60 and price < ema20:
+            sig, exp = "DOWN 🔴", "2 мин"
+        elif r > 55 and price < ema20:
+            sig, exp = "DOWN 🔴", "3 мин"
+        elif price > ema20:
+            sig, exp = "UP 🟢", "5 мин"
+        elif price < ema20:
+            sig, exp = "DOWN 🔴", "5 мин"
+        else:
+            return None
+        return f"📊 {name}\n💰 Нарх: {price:.5f}\n📈 RSI (1M): {r:.1f}\n➡️ Сигнал: {sig}\n⏱ Экспирация: {exp}\n⚡ Кириш: дарҳол"
+    except Exception as e:
+        return None
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot ishga tushdi...")
+    await update.message.reply_text("Салом! Pocket Option SPOT сигнал бот ✅\n/signal - сигналлар\nФақат реал бозор, ОТС йўқ")
 
 async def signal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("SIGNAL")
+    await update.message.reply_text("🔍 Сигнал қидирилмоқда (1M)...")
+    found = 0
+    for name, sym in PAIRS.items():
+        s = get_signal(name, sym)
+        if s:
+            await update.message.reply_text(s)
+            found += 1
+    if found == 0:
+        await update.message.reply_text("Ҳозир кучли сигнал йўқ 🟡\n1 дақиқадан кейин яна /signal деб кўр")
 
 def run_web():
     port = int(os.environ.get("PORT", 10000))
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"OK")
-        def log_message(self, *a):
-            pass
+            self.send_response(200); self.end_headers(); self.wfile.write(b"OK")
+        def log_message(self, *a): pass
     HTTPServer(("0.0.0.0", port), H).serve_forever()
 
 threading.Thread(target=run_web, daemon=True).start()
-
 app = ApplicationBuilder().token(TOKEN).build()
 app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("signal", signal))
 print("Bot ishga tushdi...")
 app.run_polling()
+    
