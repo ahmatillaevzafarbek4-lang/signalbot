@@ -35,6 +35,7 @@ def get_signal(name, symbol):
         price = closes[-1]
         r = rsi(closes)
         ema20 = sum(closes[-20:]) / 20
+        strength = abs(r - 50)
         if r < 20 and price > ema20:
             sig, exp = "UP 🟢", "5 сек"
         elif r < 25 and price > ema20:
@@ -64,24 +65,28 @@ def get_signal(name, symbol):
         elif price < ema20:
             sig, exp = "DOWN 🔴", "5 мин"
         else:
-            return None
-        return f"📊 {name}\n💰 Нарх: {price:.5f}\n📈 RSI (1M): {r:.1f}\n➡️ Сигнал: {sig}\n⏱ Экспирация: {exp}\n⚡ Кириш: дарҳол"
-    except Exception as e:
-        return None
+            return None, 0
+        text = f"🔥 ЭНГ КУЧЛИ СИГНАЛ\n\n📊 {name}\n💰 Нарх: {price:.5f}\n📈 RSI (1M): {r:.1f}\n💪 Куч: {strength:.1f}\n➡️ Сигнал: {sig}\n⏱ Экспирация: {exp}\n⚡ Кириш: дарҳол"
+        return text, strength
+    except:
+        return None, 0
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Салом! Pocket Option SPOT сигнал бот ✅\n/signal - сигналлар\nФақат реал бозор, ОТС йўқ")
+    await update.message.reply_text("Салом! Pocket Option SPOT сигнал бот ✅\n/signal - энг кучли 1 та сигнал\nФақат реал бозор, ОТС йўқ")
 
 async def signal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("🔍 Сигнал қидирилмоқда (1M)...")
-    found = 0
+    await update.message.reply_text("🔍 Энг кучли сигнал қидирилмоқда...")
+    best_text = None
+    best_score = -1
     for name, sym in PAIRS.items():
-        s = get_signal(name, sym)
-        if s:
-            await update.message.reply_text(s)
-            found += 1
-    if found == 0:
-        await update.message.reply_text("Ҳозир кучли сигнал йўқ 🟡\n1 дақиқадан кейин яна /signal деб кўр")
+        text, score = get_signal(name, sym)
+        if text and score > best_score:
+            best_score = score
+            best_text = text
+    if best_text:
+        await update.message.reply_text(best_text)
+    else:
+        await update.message.reply_text("Ҳозир кучли сигнал йўқ 🟡")
 
 def run_web():
     port = int(os.environ.get("PORT", 10000))
@@ -97,4 +102,5 @@ app.add_handler(CommandHandler("start", start))
 app.add_handler(CommandHandler("signal", signal))
 print("Bot ishga tushdi...")
 app.run_polling()
+        
     
